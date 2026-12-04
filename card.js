@@ -227,7 +227,7 @@ ${files.map((f) => `- ${f}`).join(`
 
   const css = document.createElement('style')
   css.textContent = `
-#card{border:1px solid #8c8a8466;border-radius:12px;overflow:hidden;margin:4px 0;color:var(--text-primary);font-size:15px;line-height:1.5}
+#card{border:1px solid #8c8a8466;border-radius:12px;overflow:hidden;margin:4px 0;color:var(--text-primary);font-size:15px;font-weight:360;line-height:1.5}
 #card .band{background:#8c8a841a;font-size:17px;font-weight:600;display:flex;align-items:center}
 #card .top{padding:11px 20px}
 #card .sub{padding:5px 20px;border-radius:8px;margin-top:8px}
@@ -235,6 +235,7 @@ ${files.map((f) => `- ${f}`).join(`
 #card .in{padding:16px 20px}
 #card p,#card ul,#card ol,#card table,#card pre{margin:0;font-size:15px}
 #card p+p,#card p+ul,#card p+ol,#card ul+p,#card ol+p,#card table+p,#card p+table{margin-top:8px}
+#card strong{font-weight:600}
 #card ul,#card ol{padding-left:22px}
 #card li{margin:3px 0}
 #card code{font-family:var(--font-mono);font-size:13px;background:#8c8a842e;border-radius:4px;padding:1px 4px}
@@ -451,7 +452,7 @@ ${files.map((f) => `- ${f}`).join(`
     }
     const off = ask.choices.filter((_, i) => !picks.includes(i)).map(c => c.label).join(', ')
     const done = el('div')
-    const again = el('button', 'more', 'Not sent? Press Enter in the message box, or click here to answer again.')
+    const again = el('button', 'more', 'Not sent? Press Enter. Click here to answer again.')
     again.onclick = () => done.replaceWith(form)
     done.append(el('div', 'say sent', '✓ Sent: ' + short), el('div', 'say other', off ? 'Other choices: ' + off : ''), again)
     form.replaceWith(done)
