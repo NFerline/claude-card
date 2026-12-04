@@ -1,63 +1,477 @@
-// Inbox card for claude.ai chats: draws the card from the SPEC the chat puts on the page, and sends the
-// answers back with sendPrompt. Drawing code only: no job data lives here; every card's content comes
-// from its own SPEC.
-(function(){
-if(window.__ncLoaded)return;window.__ncLoaded=true;
-const st=document.createElement('style');st.textContent="#nc{--bg:#1a1a19;--line:#313130;--strong:#474747;--tx:#f0efec;--sub:#c6c5c1;--mut:#898781;--navy:#0B1730;--navs:#AEB9CF;--rail:#2a2a28;--ok:#7ec98a;--okbg:#1f3524;--okl:#3f7a4a;--acc:#8ab4f8;--accbg:#1d2f4d;--warn:#e3b341;--warnbg:#3a2e14;--err:#f08c84;--btn:#2f2f2d;--main:#1d4ed8;--mainl:#3b6fe8;background:var(--bg);color:var(--tx);border:0.5px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px;line-height:1.55;cursor:default}\n#nc .hd{background:var(--navy);padding:6px 14px;display:flex;align-items:baseline}#nc .hd b{flex:1;font-size:13px;font-weight:500;color:#fff}#nc .hd span{font-size:11px;color:var(--navs)}\n#nc .bd{display:grid;grid-template-columns:196px minmax(0,1fr)}#nc .rl{border-right:0.5px solid var(--line);padding:8px 6px}#nc .pn{padding:10px 14px 14px 14px}\n#nc .ri{padding:9px 12px;border-radius:8px;cursor:pointer;margin-bottom:4px}#nc .ri.on{background:var(--rail)}#nc .ri b{font-weight:500;display:flex;gap:6px}#nc .ri small{display:block;padding-left:20px;font-size:12px;color:var(--mut)}\n#nc .pill{display:inline-block;font-size:11px;font-weight:500;padding:0 7px;border-radius:5px;line-height:18px;white-space:nowrap}\n#nc .lab{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:500;color:var(--mut);margin:14px 0 6px}#nc .lab:after{content:\"\";flex:1;height:0.5px;background:var(--line)}\n#nc .opt{display:flex;gap:10px;padding:6px 10px;border-radius:8px;border:0.5px solid var(--strong);margin-top:6px;cursor:pointer;font-size:12px}#nc .opt.on{border-color:var(--okl);background:var(--okbg)}#nc .opt.on .ot{color:var(--ok)}\n#nc .ln{display:grid;grid-template-columns:18px 1fr;gap:8px;margin-bottom:2px}#nc .cr{display:grid;grid-template-columns:52px 1fr 150px 16px;gap:8px;align-items:center;min-height:30px}\n#nc .rb{flex:1;text-align:center;font-size:11px;line-height:20px;border-radius:4px;color:var(--mut);border:0.5px solid var(--line);cursor:pointer}#nc .rb.on{background:var(--okbg);color:var(--ok);border-color:var(--okl)}#nc .rb.out{background:var(--rail);color:var(--sub);border-color:var(--strong)}#nc .ba{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:6px}#nc .bx{border:0.5px solid var(--strong);border-radius:6px;padding:6px 9px;white-space:pre-wrap}#nc .bx small{display:block;font-size:11px;color:var(--mut);margin-bottom:2px}\n#nc .tag{margin-top:6px;font-size:11px;font-weight:500;color:var(--mut)}#nc textarea{width:100%;box-sizing:border-box;min-height:64px;background:#232322;color:var(--tx);border:0.5px solid var(--strong);border-radius:8px;padding:10px 12px;font:inherit;resize:vertical}#nc textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}\n#nc .pl{display:inline-block;font-size:12px;color:var(--sub);background:var(--btn);border-radius:999px;padding:3px 12px;margin:8px 8px 0 0;cursor:pointer}\n#nc .acts{display:flex;gap:8px;margin-top:6px;padding-top:8px;border-top:0.5px solid var(--line)}#nc .act{flex:1;height:24px;font-size:11px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:3px;font-weight:600;cursor:pointer;background:var(--btn);border:1px solid var(--strong)}#nc .act.m{background:var(--main);border-color:var(--mainl);color:#fff}#nc .act i{font-size:10px;font-style:normal;border:0.5px solid currentColor;border-radius:2px;padding:0 4px;opacity:.6;font-weight:400}";document.head.appendChild(st);
-function start(){if(typeof SPEC==='undefined'||!document.getElementById('nc'))return setTimeout(start,30);
-const T={decision:['ti-point','var(--acc)',['Needs You','var(--acc)','var(--accbg)'],['Proceed','Hold','Skip','Clarify'],'Decision 1'],done:['ti-circle-check','var(--ok)',['Done','var(--ok)','var(--okbg)'],['Start next step','Not now','Clarify'],'Next up'],draft:['ti-file','var(--acc)',['Needs You','var(--acc)','var(--accbg)'],['Save draft','Edit','Hold','Clarify'],'Decision 1'],blocked:['ti-alert-triangle','var(--warn)',['Blocked','var(--warn)','var(--warnbg)'],['Proceed','Hold','Skip','Clarify'],'To unblock'],question:['ti-help','var(--acc)',['Needs You','var(--acc)','var(--accbg)'],['Proceed','Hold','Skip','Clarify'],'Question'],fyi:['ti-info-circle','var(--sub)',['FYI','var(--sub)','var(--rail)'],['Got it'],'']};
-const S={cur:0,picks:{},sent:{},excl:{},open:{},hold:-1,err:-1,editing:-1,edit:{},note:'',att:[],staged:{},done:false,rp:{},re:{},other:{},cmt:{},cmtOpen:{}};
-const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const I=(n,c,z)=>`<i class="ti ${n}" style="color:${c};font-size:${z||14}px" aria-hidden="true"></i>`;
-const need=it=>['decision','draft','blocked','question'].includes(it.type);
-const opts=it=>{const o=(it.decision?.options||[]).slice();if(o.length&&!o.some(x=>/^something else$/i.test(x.label)))o.push({label:'Something Else',detail:'Opens a box to type in'});return o};
-const acts=it=>it.actions||T[it.type][3];
-const diffPair=(a,b)=>{const x=a.split(/(\s+)/),y=b.split(/(\s+)/),n=x.length,m=y.length,L=Array.from({length:n+1},()=>new Array(m+1).fill(0));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);let i=0,j=0,bf='',af='';const del=w=>`<span style="color:var(--err);text-decoration:line-through">${E(w)}</span>`,add=w=>`<span style="color:var(--ok)">${E(w)}</span>`;while(i<n&&j<m){if(x[i]===y[j]){bf+=E(x[i]);af+=E(y[j]);i++;j++}else if(L[i+1][j]>=L[i][j+1])bf+=del(x[i++]);else af+=add(y[j++])}while(i<n)bf+=del(x[i++]);while(j<m)af+=add(y[j++]);return{bf,af}};
-function draw(){const its=SPEC.items,nd=its.filter((x,i)=>need(x)&&!S.sent[i]).length,fy=its.filter((x,i)=>!need(x)&&!S.sent[i]).length;
-const n=its.length,nv=n>1?`<span style="display:flex;align-items:center;gap:4px;margin-left:14px;font-size:12px;color:var(--navs);white-space:nowrap"><span data-a="prev" style="cursor:pointer;font-size:16px;color:#fff;padding:0 6px">‹</span>${S.cur+1} of ${n}<span data-a="next" style="cursor:pointer;font-size:16px;color:#fff;padding:0 6px">›</span></span>`:'';
-let h=`<div class="hd" style="align-items:center"><b>${E(SPEC.title||'Inbox')}:</b><span style="white-space:nowrap">${nd} need you · ${fy} for your info · ${its.filter((x,i)=>S.sent[i]).length} of ${n} answered</span>${nv}</div>`;
-h+=`<div class="pn">`+pane()+`</div>`;document.getElementById('nc').innerHTML=h;const ta=document.getElementById('ncn');if(ta){ta.value=S.note;ta.oninput=e=>{S.note=e.target.value};ta.onpaste=paste}const ed=document.getElementById('nce');if(ed){ed.oninput=e=>{S.edit[S.cur]=e.target.value}}const ce=document.getElementById('ncc');if(ce){ce.oninput=e=>{S.cmt[S.cur]=e.target.value}}const oe=document.getElementById('nco');if(oe){oe.oninput=e=>{S.other[S.cur]=e.target.value}}document.querySelectorAll('#nc [data-re]').forEach(t=>{t.oninput=e=>{S.re[t.dataset.re]=e.target.value}})}
-function notesBox(){return `<div class="lab">General notes (whole card)</div><textarea id="ncn" placeholder="Notes for the whole card, anything unrelated. Paste a photo or copied file here too."></textarea><div id="nca" style="font-size:11px;color:var(--mut);margin-top:2px">${S.att.length?`Attached: ${S.att.map(E).join(', ')}`:'Paste a photo or copied file into the box (Ctrl+V).'}</div>`}
-function pane(){const it=SPEC.items[S.cur];if(!it)return'';const t=T[it.type]||T.decision,sn=S.sent[S.cur],p=sn?[sn,sn.startsWith('Held')?'var(--sub)':'var(--ok)',sn.startsWith('Held')?'var(--rail)':'var(--okbg)']:t[2];
-let h=`<div style="display:flex;gap:8px;align-items:flex-start"><span style="flex:1;font-size:14px;font-weight:500">${E(it.title)}</span><span class="pill" style="margin-top:3px;color:${p[1]};background:${p[2]}">${E(p[0])}</span></div>`;
-if(it.meta||it.metaLink)h+=`<div style="font-size:12px;color:var(--mut)">${E(it.meta)}${it.meta&&it.metaLink?' \u00b7 ':''}${it.metaLink?`<span style="color:var(--acc)">${E(it.metaLink.label)}</span>`:''}</div>`;
-if(sn){const left=SPEC.items.filter((x,i)=>!S.sent[i]).length;return h+`<div style="margin-top:16px;color:var(--sub)">${S.done?'Sent with the rest of this card.':left?`Answered. It sends when the other ${left===1?'item is':left+' items are'} answered.`:'Answered.'}</div>${S.done?'':`<div data-a="reopen" style="margin-top:12px;display:inline-flex;gap:6px;font-size:12px;color:var(--sub);cursor:pointer">${I('ti-arrow-back-up','var(--sub)',13)}Change</div>`}`+(S.done?'':notesBox())}
-(it.sections||[]).forEach((sc,si)=>{h+=`<div class="lab">${E(sc.label)}</div>`;if(sc.text)h+=`<div>${E(sc.text)}</div>`;
-(sc.lines||[]).forEach(l=>{const ic=l.icon||'check',c=ic==='warn'?'var(--warn)':ic==='x'?'var(--err)':ic==='point'?'var(--sub)':'var(--ok)',n=(l.icon||'point')==='point'?/^(\d+)\.\s+/.exec(l.text):null,tx=n?l.text.slice(n[0].length):l.text;
-h+=`<div class="ln">${n?`<span style="color:var(--sub);text-align:right">${n[1]}.</span>`:`<span style="margin-top:1px">${I({warn:'ti-alert-triangle',x:'ti-x',point:'ti-point',check:'ti-check'}[ic]||'ti-check',c)}</span>`}<span>${E(tx)}${l.note||l.link?` <span style="font-size:12px;color:var(--mut)">\u00b7 ${E(l.note||'')} ${l.link?`<span style="color:var(--acc)">${E(l.link.label||l.link.path)}</span>`:''}</span>`:''}</span></div>`});
-(sc.numbers||[]).forEach(r=>{h+=`<div style="display:grid;grid-template-columns:1fr auto 96px;gap:12px;align-items:baseline;color:${r.muted?'var(--sub)':'var(--tx)'};min-height:24px"><span>${E(r.label)}</span><span style="text-align:right;font-weight:${r.muted?400:500}">${E(r.value)}</span><span>${r.unverified?'<span class="pill" style="color:var(--warn);background:var(--warnbg)">Unverified</span>':r.source?`<span style="font-size:12px;color:var(--acc)">${E(r.source.label)}</span>`:''}</span></div>`});
-if(sc.draft){h+=`<div style="border-left:2px solid var(--strong);padding:2px 0 2px 12px;font-size:14px;line-height:1.7;white-space:pre-wrap">${E(sc.draft.text)}</div><div data-a="copy" data-s="${si}" style="margin-top:6px;display:inline-flex;gap:6px;font-size:12px;color:var(--mut);cursor:pointer">${I('ti-copy','var(--mut)',13)}Copy${sc.draft.sources?.length?` \u00b7 Sources: ${sc.draft.sources.map(x=>E(x.label||x.path)).join(', ')}`:''}</div>`}
-if(sc.changes?.length){let lf='',nk=0,ne=0;sc.changes.forEach((ch,ci)=>{const k=`${S.cur}:${si}:${ci}`,pk=S.rp[k]||'keep',ex=pk==='out',more=!!(ch.why||ch.old||ch.new),op=more&&!!S.open[k];if(pk==='keep')nk++;if(pk==='edit')ne++;
-if(ch.file&&ch.file!==lf){lf=ch.file;h+=`<div style="font-size:12px;color:var(--acc);margin:4px 0 2px">${E(ch.file)}</div>`}
-h+=`<div class="cr"><span style="font-size:12px;color:var(--mut)">${ch.line?'Row '+E(ch.line):''}</span><span ${more?`data-a="row" data-k="${k}" style="cursor:pointer;${ex?'text-decoration:line-through;color:var(--mut)':''}"`:`style="${ex?'text-decoration:line-through;color:var(--mut)':''}"`}>${E(ch.summary)}</span><span style="display:flex;gap:4px">${['keep','edit','out'].map(v=>`<span class="rb${pk===v?(v==='out'?' out':' on'):''}" data-a="rp" data-k="${k}" data-v="${v}">${{keep:'Keep',edit:'Edit',out:'Leave Out'}[v]}</span>`).join('')}</span>${more?`<span data-a="row" data-k="${k}" style="cursor:pointer">${I(op?'ti-chevron-up':'ti-chevron-down','var(--mut)')}</span>`:'<span></span>'}</div>`;
-if(pk==='edit')h+=`<textarea data-re="${k}" style="min-height:64px;margin:4px 0 6px" placeholder="Edit this row's new text">${E(S.re[k]??ch.new??'')}</textarea>`;
-if(op){h+=`<div data-a="row" data-k="${k}" style="margin:0 0 6px 60px;font-size:12px;line-height:1.6;cursor:pointer">`;if(ch.why)h+=`<div style="color:var(--mut)">Why: ${E(ch.why)}</div>`;if(ch.old&&ch.new){const d=diffPair(ch.old,ch.new);h+=`<div class="ba"><div class="bx"><small>Before</small>${d.bf}</div><div class="bx"><small>After</small>${d.af}</div></div>`}else if(ch.new)h+=`<div style="margin-top:6px;display:flex;gap:8px;align-items:baseline"><span class="pill" style="color:var(--ok);background:var(--okbg)">Added</span><span style="color:var(--ok);white-space:pre-wrap">${E(ch.new)}</span></div>`;else if(ch.old)h+=`<div class="ba"><div class="bx"><small style="color:var(--err)">Removed</small><span style="color:var(--err);text-decoration:line-through">${E(ch.old)}</span></div></div>`;h+=`</div>`}});
-h+=`<div style="font-size:12px;color:var(--mut);margin-top:6px">${nk} keep \u00b7 ${ne} edit \u00b7 ${sc.changes.length-nk-ne} left out</div>`}});
-const o=opts(it);if(o.length){h+=`<div class="lab">${E(it.decision?.label||t[4])}</div>`;if(it.decision?.question)h+=`<div style="font-weight:500">${E(it.decision.question)}</div>`;
-o.forEach((x,j)=>{const on=S.picks[S.cur]===j;h+=`<div class="opt${on?' on':''}" data-a="opt" data-j="${j}">${I(on?'ti-circle-check':'ti-circle',on?'var(--ok)':'var(--mut)',16)}<div><div class="ot" style="font-weight:500">${x.recommended?'\u2605 ':''}${E(x.label)}</div>${x.detail?`<div style="font-size:11px;color:var(--mut)">${E(x.detail)}</div>`:''}</div></div>`})}
-const other=o.length&&S.picks[S.cur]!==undefined&&/^something else$/i.test(o[S.picks[S.cur]]?.label||'');
-if(other)h+=`<textarea id="nco" style="min-height:64px;margin-top:6px" placeholder="Something Else: type it here">${E(S.other[S.cur]||'')}</textarea>`;
-h+=`<div data-a="cmt" style="margin-top:6px;font-size:12px;color:var(--acc);cursor:pointer">${S.cmtOpen[S.cur]?'\u2212 Hide comment':'+ Comment on this item'}</div>`;if(S.cmtOpen[S.cur])h+=`<textarea id="ncc" style="margin-top:4px" placeholder="Comment on this item">${E(S.cmt[S.cur]||'')}</textarea>`;
-h+=notesBox();
-if(S.editing===S.cur)h+=`<div class="lab">Edit draft</div><textarea id="nce">${E(S.edit[S.cur]??(it.sections||[]).find(x=>x.draft)?.draft?.text??'')}</textarea>`;
-const a=acts(it);if(a.length||it.note){h+=`<div class="acts" style="flex-direction:column;gap:6px">`;if(it.note)h+=`<div style="font-size:12px;color:var(--mut);display:flex;gap:6px">${I('ti-arrow-right','var(--mut)',12)}${E(it.note)}</div>`;
-if(a.length)h+=`<div style="display:flex;gap:8px">${a.map((x,k)=>`<div class="act${k===0?' m':''}" data-a="act" data-k="${k}">${E(x)}<i>${k+1}</i></div>`).join('')}</div>`;h+=`</div>`}
-if(S.hold===S.cur)h+=`<div style="margin-top:8px;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--sub)">Hold until ${['Tomorrow','Monday','No date'].map((w,k)=>`<span class="pl" style="margin:0" data-a="hold" data-k="${k}">${w}</span>`).join('')}</div>`;
-if(S.err===S.cur)h+=`<div style="margin-top:8px;color:var(--err)">Pick an option first.</div>`;return h}
-function send(action){const it=SPEC.items[S.cur],o=opts(it),pk=S.picks[S.cur],note=S.note.trim(),isO=pk!==undefined&&/^something else$/i.test(o[pk]?.label||'');const parts=[`${it.title} \u2014 ${action}`];
-if(pk!==undefined&&o[pk])parts.push(`${it.decision?.label||T[it.type][4]||'Pick'}: ${isO?`Something else: ${(S.other[S.cur]||'').trim()||'(no text)'}`:o[pk].label}`);
-const byF={};(it.sections||[]).forEach((sc,si)=>(sc.changes||[]).forEach((c,ci)=>{const k=`${S.cur}:${si}:${ci}`,v=S.rp[k];if(!v)return;(byF[c.file||'Changes']=byF[c.file||'Changes']||[]).push(`${c.line?'Row '+c.line+' ':''}${c.summary}: ${v==='out'?'Left out':'Edit \u2192 '+(S.re[k]??c.new??'').trim()}`)}));Object.entries(byF).forEach(([f,r])=>parts.push(`${f} \u00b7 ${r.join(' \u00b7 ')}`));
-const dr=(it.sections||[]).find(x=>x.draft)?.draft;if(dr&&/save draft/i.test(action))parts.push(`Draft: ${((S.edit[S.cur]||'').trim()||dr.text).trim()}`);else if(S.editing===S.cur&&(S.edit[S.cur]||'').trim())parts.push(`Edited draft: ${S.edit[S.cur].trim()}`);const cm=(S.cmt[S.cur]||'').trim();if(cm)parts.push(`Comment: ${cm}`);
+// Built by build.py. Don't edit: change draw.js or question-parse.ts instead.
+function reader() {
+  const QUESTION = /^\s*\*\*(.+\?)(?:\*\*\s*(\(pick any\))?|\s*(\(pick any\))\*\*)\s*$/i;
+  const CHOICE = /^\s{0,2}\d{1,2}[.)]\s+(.+)$/;
+  const MORE = /^\s{2,}(?:[-*]\s+|\d{1,2}[.)]\s+)?(\S.*)$/;
+  const HEADING = /^\s*\*\*([^*]+)\*\*\s*$/;
+  const plain = (t) => t.replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/\*\*|`/g, "").replace(/(^|\s)\*(\S[^*]*)\*(?=\W|$)/g, "$1$2").replace(/\\\$/g, "$").trim();
+  function parseAsk(text) {
+    const lines = text.replace(/\s+$/, "").split(/\r?\n/);
+    let q = -1;
+    for (let i = lines.length - 1;i >= 0; i--) {
+      const l = lines[i];
+      if (QUESTION.test(l)) {
+        q = i;
+        break;
+      }
+      if (l.trim() && !CHOICE.test(l) && !HEADING.test(l) && !MORE.test(l))
+        return;
+    }
+    if (q < 0)
+      return;
+    const m = QUESTION.exec(lines[q]);
+    let group = "";
+    let bare = false;
+    const choices = [];
+    for (const l of lines.slice(q + 1)) {
+      const c = CHOICE.exec(l);
+      const h = HEADING.exec(l);
+      if (c) {
+        if (choices.length && group.endsWith(":") && /^\s*1[.)]/.test(l))
+          return;
+        bare = false;
+        const recommended = /\(recommended\)/i.test(c[1]);
+        const t = plain(c[1].replace(/\s*\(recommended\)/i, ""));
+        const cut = t.indexOf(": ", /^[A-Z]: /.test(t) ? 3 : 0);
+        choices.push({
+          label: cut > 0 ? t.slice(0, cut) : t,
+          detail: cut > 0 ? t.slice(cut + 2) : "",
+          recommended,
+          group
+        });
+      } else if (h) {
+        if (bare)
+          return;
+        bare = true;
+        group = h[1].trim();
+      } else if (l.trim()) {
+        const last = choices[choices.length - 1];
+        if (!last || bare)
+          return;
+        last.detail = [last.detail, plain(MORE.exec(l)[1])].filter(Boolean).join("; ");
+      }
+    }
+    if (choices.length < 2 || bare)
+      return;
+    return { before: lines.slice(0, q).join(`
+`).trim(), question: plain(m[1]), many: Boolean(m[2] || m[3]), choices };
+  }
+  function parseTree(lines) {
+    const rows = [];
+    const up = [];
+    const kept = lines.filter((l) => l.trim()).map((l) => l.replace(/\t/g, "  "));
+    kept.forEach((l, i) => {
+      const indent = /^ */.exec(l)[0].length;
+      const gap = /^(.*?\S)(?: {3,}| {2}(?=(?:stay|skip|chang|new|sav|mov|renam|delet|archiv|add|[(\[\u2190])))(\S.*)$/i.exec(l.trim());
+      const [name, label] = gap ? [gap[1].replace(/(?<=[^:])\\+$/, ""), gap[2]] : [l.trim().replace(/(?<=[^:])\\+$/, ""), ""];
+      while (up.length && up[up.length - 1].indent >= indent)
+        up.pop();
+      const parent = up[up.length - 1]?.path ?? "";
+      const path = /^\d[\d,]* (other|more) /.test(name) ? "" : parent && !/^[A-Za-z]:[\\/]/.test(name) ? `${parent.replace(/\\+$/, "")}\\${name}` : name;
+      const next = kept[i + 1];
+      const isFolder = Boolean(next && /^ */.exec(next)[0].length > indent) || path !== "" && !/\.(?=\d*[A-Za-z])[A-Za-z0-9]{1,6}$/.test(name);
+      rows.push({ depth: up.length, name, label, path, isFolder });
+      up.push({ indent, path });
+    });
+    return rows;
+  }
+  const STATUS = /^#{2,4}\s+(Needs you|Waiting|In progress|Done):\s+(.+?)\s*$/;
+  const MARK = /^(?:[-*]\s+)?\*\*(problem|not done|failed|missing|done|fixed|unverified|not checked|cost|source|next|now|before|after|example|catch|due)(?: yet)?(?::\*\*|\*\*:)\s+(\S.*)$/i;
+  const DOUBT = /^[-*]\s+(\S.*?)\s*\((unverified)\)\.?\s*$/i;
+  const PLAIN = /^(cost|source|next|now|before|after|example|catch|due)$/i;
+  const toneOf = (word) => PLAIN.test(word) ? "plain" : /^(done|fixed)/i.test(word) ? "good" : /^(unverified|not checked)/i.test(word) ? "check" : "bad";
+  const TITLE = /^#{1,3}\s+(.+?)\s*#*\s*$/;
+  const hasAppLink = (text) => /\]\((?!https?:|file:|mailto:)[^)\s]/.test(text);
+  function parseParts(text, isFull = false) {
+    const out = [];
+    let md = [];
+    let fence = "";
+    let tree;
+    const flush = () => {
+      const t = md.join(`
+`).replace(/^\s*\n|\s+$/g, "");
+      if (t.trim())
+        out.push({ md: t });
+      md = [];
+    };
+    for (const l of text.split(/\r?\n/)) {
+      if (tree) {
+        if (/^\s*`{3,}\s*$/.test(l)) {
+          out.push({ tree: parseTree(tree) });
+          tree = undefined;
+        } else
+          tree.push(l);
+        continue;
+      }
+      if (!fence && /^```tree\s*$/.test(l)) {
+        flush();
+        tree = [];
+        continue;
+      }
+      const f = /^\s*(`{3,}|~{3,})(.*)$/.exec(l);
+      if (f && !fence)
+        fence = f[1];
+      else if (f && f[1].startsWith(fence) && !f[2].trim())
+        fence = "";
+      const m = fence ? null : STATUS.exec(l);
+      const head = isFull && !fence && !m ? TITLE.exec(l) : null;
+      if (head) {
+        flush();
+        out.push({ title: plain(head[1]) });
+        continue;
+      }
+      const last = out[out.length - 1];
+      if (isFull && !fence && last && "tone" in last && /^ {2,}\S/.test(l) && md.every((x) => !x.trim())) {
+        last.line += `
+`.repeat(md.length + 1) + l.replace(/^ {2,4}/, "");
+        md = [];
+        continue;
+      }
+      const mark = isFull && !fence ? MARK.exec(l) : null;
+      const doubt = isFull && !fence && !mark ? DOUBT.exec(l) : null;
+      if (mark || doubt) {
+        flush();
+        const word = mark ? mark[1] : doubt[2];
+        const line = (mark ? mark[2] : doubt[1]).replace(/^[a-z](?=[a-z']*[\s,])/, (c) => c.toUpperCase());
+        out.push({ tone: toneOf(word), word: word[0].toUpperCase() + word.slice(1).toLowerCase(), line });
+        continue;
+      }
+      if (!m) {
+        md.push(l);
+        continue;
+      }
+      flush();
+      out.push({ status: m[1], title: plain(m[2]) });
+    }
+    if (tree)
+      md.push("```", ...tree, "```");
+    flush();
+    return out;
+  }
+  function parsePaths(text) {
+    const out = [];
+    for (const l of text.split(/\r?\n/)) {
+      const m = /^\s*(?:[-*]\s+)?`([A-Za-z]:[\\/][^`]+)`\s*$/.exec(l);
+      if (m && !out.includes(m[1]))
+        out.push(m[1]);
+    }
+    return out.slice(0, 6);
+  }
+  function answerText(ask, picks, note, files) {
+    const said = note.trim();
+    const picked = ask.choices.filter((_, i) => picks.includes(i));
+    const off = ask.choices.filter((_, i) => !picks.includes(i));
+    const isSame = (name) => new Set(ask.choices.map(name)).size < ask.choices.length;
+    const label = (c) => c.label;
+    const inGroup = (c) => c.group ? `${c.group}: ${c.label}` : c.label;
+    const whole = (c) => [inGroup(c), c.detail].filter(Boolean).join(": ");
+    const full = !isSame(label) ? label : !isSame(inGroup) ? inGroup : whole;
+    const parts = [];
+    if (ask.many && picked.length) {
+      parts.push(`Picked:
+${picked.map((c) => `- ${full(c)}`).join(`
+`)}`);
+      if (off.length)
+        parts.push(`Not picked:
+${off.map((c) => `- ${full(c)}`).join(`
+`)}`);
+    } else if (picked.length)
+      parts.push(full(picked[0]));
+    if (said)
+      parts.push(picked.length ? `Comment: ${said}` : said);
+    if (files.length)
+      parts.push(`Files to open:
+${files.map((f) => `- ${f}`).join(`
+`)}`);
+    parts.push(`Re: ${ask.question}`);
+    return parts.join(`
 
-S.sent[S.cur]=action.startsWith('Held')?action:`Answered \u00b7 ${action}`;S.staged[S.cur]=parts.join(' \u00b7 ');S.hold=S.err=S.editing=-1;const all=SPEC.items.every((x,i)=>S.sent[i]);if(all){S.done=true;for(const k in S.sent)S.sent[k]=S.sent[k].replace(/^Answered \u00b7 /,'Sent \u00b7 ')}const nx=SPEC.items.findIndex((x,i)=>!S.sent[i]);if(nx>=0)S.cur=nx;draw();if(all){const L=SPEC.items.map((x,i)=>S.staged[i]).filter(Boolean);if(note)L.push(`General notes: ${note}`);if(S.att.length)L.push(`Attached (in the chat): ${S.att.join(', ')}`);sendPrompt(L.join(String.fromCharCode(10)))}}
-document.getElementById('nc').addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||el.dataset.a==='file')return;const a=el.dataset.a,it=SPEC.items[S.cur];
-if(a==='prev'||a==='next'){const n=SPEC.items.length;S.cur=(S.cur+(a==='next'?1:n-1))%n;S.hold=S.err=-1;return draw()}if(a==='reopen'){if(S.done)return;delete S.sent[S.cur];delete S.staged[S.cur];return draw()}
-if(a==='rp'){if(el.dataset.v==='keep')delete S.rp[el.dataset.k];else S.rp[el.dataset.k]=el.dataset.v;return draw()}if(a==='row'){S.open[el.dataset.k]=!S.open[el.dataset.k];return draw()}
-if(a==='copy'){navigator.clipboard?.writeText((it.sections[+el.dataset.s].draft||{}).text||'');return}
-if(a==='cmt'){S.cmtOpen[S.cur]=!S.cmtOpen[S.cur];draw();document.getElementById('ncc')?.focus();return}if(a==='opt'){const j=+el.dataset.j,o=opts(it);S.picks[S.cur]=j;S.err=-1;draw();if(/^something else$/i.test(o[j].label))document.getElementById('nco')?.focus();return}
-if(a==='hold')return send(`Held \u00b7 ${['Tomorrow','Monday','No date'][+el.dataset.k]}`);
-if(a==='act'){const x=acts(it)[+el.dataset.k];if(/^hold$/i.test(x)){S.hold=S.cur;return draw()}if(/^edit$/i.test(x)){S.editing=S.cur;return draw()}if(+el.dataset.k===0&&opts(it).length&&S.picks[S.cur]===undefined){S.err=S.cur;return draw()}return send(x)}});
-const DT=new DataTransfer();
-function paste(e){const fs=[...(e.clipboardData?.files||[])];if(!fs.length)return;e.preventDefault();fs.forEach((f,i)=>{const n=f.name&&f.name!=='image.png'?f.name:`pasted_${Date.now()}_${i}.${(f.type.split('/')[1]||'png')}`;DT.items.add(new File([f],n,{type:f.type}));S.att.push(n)});const inp=document.getElementById('ncf');if(inp){inp.files=DT.files;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.dispatchEvent(new Event('input',{bubbles:true}))}const s=document.getElementById('nca');if(s)s.textContent=`Attached: ${S.att.join(', ')}`}
-draw()}
-start()})();
+`);
+  }
+  const SMALL = new Set(["the", "and", "for", "with", "should", "which", "what", "this", "that", "you", "your", "are", "does"]);
+  const words = (t) => (t.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !SMALL.has(w)).map((w) => w.replace(/(?<=..)e?s$/, ""));
+  function topicOf(before, question) {
+    const heads = [];
+    let isCode = false;
+    for (const l of before.split(/\r?\n/)) {
+      if (/^\s*(`{3,}|~{3,})/.test(l))
+        isCode = !isCode;
+      const m = isCode ? null : /^#{1,4}\s+(?:(?:Needs you|Waiting|In progress|Done):\s+)?(.+?)\s*$/.exec(l);
+      if (m)
+        heads.push(plain(m[1]));
+    }
+    if (heads.length < 2)
+      return heads[0] ?? "";
+    const asked = new Set(words(question));
+    const share = (h) => words(h).filter((w) => asked.has(w)).length / (words(h).length || 1);
+    const best = heads.reduce((a, h) => share(h) >= share(a) ? h : a);
+    return share(best) >= 0.5 ? best : "";
+  }
+  const tidy = (t) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
+  return { parseAsk, parseTree, hasAppLink, parseParts, parsePaths, answerText, topicOf, tidy };
+}
+// A question card for claude.ai chats. It draws the text in <pre id="q"> as the card his Claude Code chats use, and sends
+// his answer. Drawing code only: every word on a card comes from the chat that shows it.
+// Master: public-card/draw.js. build.py adds `reader` (from mods/nick-card) and writes card.js.
+;(function () {
+  const src = document.getElementById('q')
+  if (!src || src.dataset.done) return
+  const { parseAsk, parseParts, answerText, topicOf, tidy } = reader()
+  const reply = tidy(src.textContent).trim()
+  const ask = parseAsk(reply)
+  // No question in it: the text stays as it is.
+  if (!ask) return
+  src.dataset.done = '1'
+  src.hidden = true
+  src.style.display = 'none'
+
+  const css = document.createElement('style')
+  css.textContent = `
+#card{border:1px solid #8c8a8466;border-radius:12px;overflow:hidden;margin:4px 0;color:var(--text-primary);font-size:15px;line-height:1.5}
+#card .band{background:#8c8a841a;font-size:17px;font-weight:600;display:flex;align-items:center}
+#card .top{padding:11px 20px}
+#card .sub{padding:5px 20px;border-radius:8px;margin-top:8px}
+#card .in,#card .form{display:flex;flex-direction:column;gap:10px}
+#card .in{padding:16px 20px}
+#card p,#card ul,#card ol,#card table,#card pre{margin:0;font-size:15px}
+#card p+p,#card p+ul,#card p+ol,#card ul+p,#card ol+p,#card table+p,#card p+table{margin-top:8px}
+#card ul,#card ol{padding-left:22px}
+#card li{margin:3px 0}
+#card code{font-family:var(--font-mono);font-size:13px;background:#8c8a842e;border-radius:4px;padding:1px 4px}
+#card pre.code{font-family:var(--font-mono);font-size:13px;background:#8c8a841a;border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#card table{border-collapse:collapse;width:100%}
+#card th,#card td{border:1px solid #8c8a8440;padding:5px 9px;text-align:left;vertical-align:top}
+#card th{background:#8c8a841a;font-weight:600}
+#card .mark{display:flex;align-items:flex-start}
+#card .mark>div{flex:1;min-width:0}
+#card .word{flex:0 0 96px;font-weight:600}
+#card .tag{display:inline-block;font-size:12px;font-weight:500;line-height:18px;padding:0 7px;border-radius:6px}
+#card .bad{color:var(--text-danger);background:#e5484d33}
+#card .good{color:var(--text-success);background:#3fa55b33}
+#card .check{color:var(--text-warning);background:#d9a02033}
+#card .ours{color:var(--text-accent);background:#3b82f633}
+#card .grey{color:var(--text-secondary);background:#88888833}
+#card .tree>div{display:flex;gap:8px;padding:3px 10px;font-size:14px}
+#card .tree .gone{background:#e5484d2e;color:var(--text-danger)}
+#card .tree span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#card .tree span+span{font-size:12px}
+#card .ask{font-weight:600;margin-top:4px}
+#card .group,#card .label{font-size:13px;font-weight:600;margin-top:4px}
+#card .label{font-size:12px;color:var(--text-secondary)}
+#card#card .pick{display:block;width:100%;height:auto;text-align:left;font:inherit;color:inherit;background:none;border:1px solid #8c8a8466;border-radius:8px;box-shadow:none;padding:8px 13px;margin:0;cursor:pointer;white-space:normal}
+#card#card .pick:hover{border-color:#8c8a84}
+#card#card .pick[aria-checked=true]{background:#3fa55b2e;border-color:#3fa55b99}
+#card .pick b{display:block;font-weight:600}
+#card .pick[aria-checked=true] b{color:var(--text-success)}
+#card .pick span{display:block;font-size:13px;color:var(--text-secondary)}
+#card textarea{display:block;width:100%;box-sizing:border-box;min-height:56px;font:inherit;resize:vertical}
+#card .foot{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+#card#card .send{background:#1d4ed8;color:#fff;border:1px solid #3b6fe8;border-radius:8px;padding:4px 22px;height:auto;font:inherit;font-weight:600;cursor:pointer}
+#card#card .send:hover{background:#3b6fe8}
+#card#card .more{background:none;border:0;box-shadow:none;height:auto;padding:4px 0;font:inherit;font-size:13px;color:var(--text-secondary);cursor:pointer}
+#card .say{font-size:13px}
+#card .sent{color:var(--text-success)}
+#card .other{color:var(--text-secondary)}`
+  document.head.appendChild(css)
+
+  const el = (tag, cls, text) => {
+    const x = document.createElement(tag)
+    if (cls) x.className = cls
+    if (text) x.textContent = text
+    if (tag === 'button') x.type = 'button'
+    return x
+  }
+
+  // Bold, italics, code and links inside a line. Built as elements, so nothing in a reply can run as code.
+  const line = (to, t) => {
+    const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(?<![\w*])\*(\S(?:[^*]*\S)?)\*(?![\w*])/g
+    let at = 0
+    for (const m of t.matchAll(re)) {
+      to.append(t.slice(at, m.index).replace(/\\([$*_`])/g, '$1'))
+      if (m[1]) line(to.appendChild(el('strong')), m[1])
+      else if (m[2]) to.append(el('code', '', m[2]))
+      else if (m[3] && /^https?:/.test(m[4])) to.appendChild(el('a', '', m[3])).href = m[4]
+      else if (m[3]) to.append(m[3])
+      else line(to.appendChild(el('em')), m[5])
+      at = m.index + m[0].length
+    }
+    to.append(t.slice(at).replace(/\\([$*_`])/g, '$1'))
+    return to
+  }
+
+  const ITEM = /^(\s*)(?:[-*]|(\d+)[.)])\s+(.*)$/
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'))
+  const draw = (to, md) => {
+    const rows = md.split('\n')
+    for (let i = 0; i < rows.length; i++) {
+      const l = rows[i]
+      const fence = /^\s*(`{3,}|~{3,})/.exec(l)
+      const item = ITEM.exec(l)
+      if (!l.trim()) continue
+      if (fence) {
+        const code = []
+        while (++i < rows.length && !rows[i].trim().startsWith(fence[1])) code.push(rows[i])
+        to.append(el('pre', 'code', code.join('\n')))
+      } else if (l.includes('|') && /^\s*\|?\s*:?-{2,}.*$/.test(rows[i + 1] || '') && rows[i + 1].includes('|')) {
+        const table = to.appendChild(el('table'))
+        const add = (r, tag) => {
+          const tr = table.appendChild(el('tr'))
+          for (const c of cells(r)) line(tr.appendChild(el(tag)), c)
+        }
+        add(l, 'th')
+        for (i += 2; i < rows.length && rows[i].includes('|'); i++) add(rows[i], 'td')
+        i--
+      } else if (item) {
+        // Items indented under another one go inside it.
+        const up = [{ in: -1, list: to }]
+        for (; i < rows.length; i++) {
+          const m = ITEM.exec(rows[i])
+          const last = up[up.length - 1]
+          if (!m) {
+            if (rows[i].trim() && /^\s{2,}/.test(rows[i])) {
+              last.list.lastChild.append(' ')
+              line(last.list.lastChild, rows[i].trim())
+              continue
+            }
+            if (!rows[i].trim() && ITEM.test(rows[i + 1] || '')) continue
+            break
+          }
+          const depth = m[1].length
+          while (up.length > 1 && up[up.length - 1].in > depth) up.pop()
+          if (up[up.length - 1].in < depth) {
+            const list = el(m[2] ? 'ol' : 'ul')
+            if (m[2]) list.start = Number(m[2])
+            const over = up[up.length - 1].list
+            ;(up.length > 1 ? over.lastChild : over).append(list)
+            up.push({ in: depth, list })
+          }
+          line(up[up.length - 1].list.appendChild(el('li')), m[3])
+        }
+        i--
+      } else if (/^#{1,6}\s/.test(l)) line(to.appendChild(el('p')).appendChild(el('strong')), l.replace(/^#+\s+/, ''))
+      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) to.append(el('hr'))
+      else {
+        const p = line(to.appendChild(el('p')), l.trim())
+        while (rows[i + 1] && rows[i + 1].trim() && !ITEM.test(rows[i + 1]) && !/^(#{1,6}\s|\s*(```|~~~)|.*\|.*\|)/.test(rows[i + 1])) {
+          p.append(el('br'))
+          line(p, rows[++i].trim())
+        }
+      }
+    }
+    return to
+  }
+
+  const STATUS = { 'Needs you': 'ours', Waiting: 'check', 'In progress': 'grey', Done: 'good' }
+  const tag = (word, cls) => {
+    const w = el('span', 'word')
+    w.append(el('span', 'tag ' + cls, word))
+    return w
+  }
+  const title = (cls, p) => {
+    const b = el('div', 'band ' + cls)
+    if (p.status) b.append(tag(p.status, STATUS[p.status]))
+    b.append(el('span', '', p.title))
+    return b
+  }
+  const part = p => {
+    if ('title' in p) return title('sub', p)
+    if ('md' in p) return draw(el('div'), p.md)
+    if ('tree' in p) {
+      const t = el('div', 'tree')
+      for (const r of p.tree) {
+        const row = t.appendChild(el('div', /^(delet|archiv)/i.test(r.label) ? 'gone' : ''))
+        row.style.marginLeft = r.depth * 18 + 'px'
+        row.append(el('span', '', r.name), el('span', '', r.label))
+      }
+      return t
+    }
+    const m = el('div', 'mark')
+    m.append(p.tone === 'plain' ? el('span', 'word', p.word) : tag(p.word, p.tone), draw(el('div'), p.line))
+    return m
+  }
+
+  // The topic the question is about names the card. Whatever else is in the text stays above it, inside the card.
+  const parts = parseParts(ask.before, true)
+  const topic = topicOf(ask.before, ask.question)
+  const at = parts.findLastIndex(p => 'title' in p && p.title === topic)
+  const card = el('div')
+  card.id = 'card'
+  card.append(title('top', at >= 0 ? parts[at] : { title: ask.question }))
+  const body = card.appendChild(el('div', 'in'))
+  // With one topic its heading is already in the header. With several, each keeps its own.
+  const isOne = parts.filter(p => 'title' in p).length < 2
+  parts.forEach((p, i) => (isOne && i === at) || body.append(part(p)))
+  if (at >= 0) body.append(el('div', 'ask', ask.question))
+
+  let picks = []
+  const form = body.appendChild(el('div', 'form'))
+  const list = form.appendChild(el('div', 'form'))
+  list.style.gap = '8px'
+  list.setAttribute('role', ask.many ? 'group' : 'radiogroup')
+  list.setAttribute('aria-label', ask.question)
+  const rows = ask.choices.map((c, i) => {
+    if (c.group && c.group !== (ask.choices[i - 1] || {}).group) list.append(el('div', 'group', c.group))
+    const b = list.appendChild(el('button', 'pick'))
+    b.setAttribute('role', ask.many ? 'checkbox' : 'radio')
+    b.append(el('b'))
+    if (c.detail) b.append(el('span', '', c.detail.replace(/^[a-z](?=[a-z]*[\s,])/, m => m.toUpperCase())))
+    b.onclick = () => {
+      const isOn = picks.includes(i)
+      picks = ask.many ? (isOn ? picks.filter(x => x !== i) : [...picks, i]) : isOn ? [] : [i]
+      mark()
+    }
+    return b
+  })
+  const note = el('textarea')
+  note.placeholder = 'Your own answer, or a comment'
+  note.setAttribute('aria-label', note.placeholder)
+  form.append(el('div', 'label', 'Comment'), note)
+  const say = el('span', 'say')
+  const tell = (t, color) => {
+    say.textContent = t
+    say.style.color = `var(--text-${color || 'danger'})`
+  }
+  const mark = () => {
+    rows.forEach((b, i) => {
+      const isOn = picks.includes(i)
+      const c = ask.choices[i]
+      b.setAttribute('aria-checked', String(isOn))
+      b.firstChild.textContent = (ask.many ? (isOn ? '☑ ' : '☐ ') : '') + (c.recommended ? '★ ' : '') + c.label
+    })
+    tell('')
+  }
+  note.oninput = () => tell('')
+
+  // claude.ai sends only on a real click or key press. Anything else leaves the answer in the message box.
+  const give = async (text, short) => {
+    try {
+      await window.sendPrompt(text)
+    } catch {
+      return tell("That didn't send. Type your answer in the message box.")
+    }
+    const off = ask.choices.filter((_, i) => !picks.includes(i)).map(c => c.label).join(', ')
+    const done = el('div')
+    const again = el('button', 'more', 'Not sent? Press Enter in the message box, or click here to answer again.')
+    again.onclick = () => done.replaceWith(form)
+    done.append(el('div', 'say sent', '✓ Sent: ' + short), el('div', 'say other', off ? 'Other choices: ' + off : ''), again)
+    form.replaceWith(done)
+  }
+  const send = el('button', 'send', 'Send')
+  send.onclick = () => {
+    const said = note.value.trim()
+    if (!picks.length && !said) return tell('Select a choice or type an answer first.')
+    void give(answerText(ask, picks, said, []), ask.choices.filter((_, i) => picks.includes(i)).map(c => c.label).join(', ') || said)
+  }
+  note.onkeydown = e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    // Enter in an empty box would send the choice he picked, maybe by accident. Send does that.
+    if (note.value.trim()) send.click()
+  }
+  const more = el('button', 'more', 'Explain this more')
+  more.onclick = () => void give(['Explain this more simply, then ask me again.', note.value.trim(), 'Re: ' + ask.question].filter(Boolean).join('\n\n'), 'Explain this more')
+  const foot = form.appendChild(el('div', 'foot'))
+  foot.append(send, more, say)
+  mark()
+  src.after(card)
+})()
