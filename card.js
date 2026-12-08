@@ -76,10 +76,38 @@ function reader() {
     return rows;
   }
   const STATUS = /^#{2,4}\s+(Needs you|Waiting|In progress|Done):\s+(.+?)\s*$/;
-  const MARK = /^(?:[-*]\s+)?\*\*(problem|not done|failed|missing|done|fixed|unverified|not checked|cost|source|next|now|before|after|example|catch|due)(?: yet)?(?::\*\*|\*\*:)\s+(\S.*)$/i;
+  const MARK = /^(?:[-*]\s+)?\*\*(problem|not done|failed|missing|done|completed|complete|fixed|unverified|not checked|open|left|next|cost|source|now|before|after|example|catch|due)(?: yet)?(?::\*\*|\*\*:)\s+(\S.*)$/i;
   const DOUBT = /^[-*]\s+(\S.*?)\s*\((unverified)\)\.?\s*$/i;
-  const PLAIN = /^(cost|source|next|now|before|after|example|catch|due)$/i;
-  const toneOf = (word) => PLAIN.test(word) ? "plain" : /^(done|fixed)/i.test(word) ? "good" : /^(unverified|not checked)/i.test(word) ? "check" : "bad";
+  const PLAIN = /^(cost|source|now|before|after|example|catch|due)$/i;
+  const toneOf = (word) => PLAIN.test(word) ? "plain" : /^fixed/i.test(word) ? "good" : /^(unverified|not checked)/i.test(word) ? "check" : "bad";
+  const groupOf = (word) => /^(done|completed?)$/i.test(word) ? "done" : /^(open|left)$/i.test(word) ? "open" : /^next$/i.test(word) ? "next" : undefined;
+  function gather(parts) {
+    const out = [];
+    let at = -1;
+    const held = { done: [], open: [], next: [] };
+    const place = () => {
+      if (at < 0)
+        return;
+      const made = ["done", "open", "next"].filter((g) => held[g].length).map((g) => ({ group: g, items: held[g] }));
+      out.splice(at, 0, ...made);
+      at = -1;
+      held.done = [];
+      held.open = [];
+      held.next = [];
+    };
+    for (const p of parts) {
+      if ("title" in p)
+        place();
+      if ("group" in p) {
+        if (at < 0)
+          at = out.length;
+        held[p.group].push(...p.items);
+      } else
+        out.push(p);
+    }
+    place();
+    return out;
+  }
   const TITLE = /^#{1,3}\s+(.+?)\s*#*\s*$/;
   const hasAppLink = (text) => /\]\((?!https?:|file:|mailto:)[^)\s]/.test(text);
   function parseParts(text, isFull = false) {
@@ -121,9 +149,13 @@ function reader() {
         continue;
       }
       const last = out[out.length - 1];
-      if (isFull && !fence && last && "tone" in last && /^ {2,}\S/.test(l) && md.every((x) => !x.trim())) {
-        last.line += `
+      if (isFull && !fence && last && (("tone" in last) || ("group" in last)) && /^ {2,}\S/.test(l) && md.every((x) => !x.trim())) {
+        const more = `
 `.repeat(md.length + 1) + l.replace(/^ {2,4}/, "");
+        if ("tone" in last)
+          last.line += more;
+        else
+          last.items[last.items.length - 1] += more;
         md = [];
         continue;
       }
@@ -133,7 +165,8 @@ function reader() {
         flush();
         const word = mark ? mark[1] : doubt[2];
         const line = (mark ? mark[2] : doubt[1]).replace(/^[a-z](?=[a-z']*[\s,])/, (c) => c.toUpperCase());
-        out.push({ tone: toneOf(word), word: word[0].toUpperCase() + word.slice(1).toLowerCase(), line });
+        const group = mark ? groupOf(word) : undefined;
+        out.push(group ? { group, items: [line.replace(/^[a-z](?=[a-z']*(?:[\s,:]|$))/, (c) => c.toUpperCase())] } : { tone: toneOf(word), word: word[0].toUpperCase() + word.slice(1).toLowerCase(), line });
         continue;
       }
       if (!m) {
@@ -146,7 +179,7 @@ function reader() {
     if (tree)
       md.push("```", ...tree, "```");
     flush();
-    return out;
+    return gather(out);
   }
   function parsePaths(text) {
     const out = [];
@@ -379,11 +412,11 @@ ${files.map((f) => `- ${f}`).join(`
     return askTitle(words.slice(0, 4).join(" ") || "Your Answer");
   }
   const tidy = (t) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
-  return { parseAsk, parseTree, hasAppLink, parseParts, parsePaths, answerText, topicOf, titleCase, askTitle, labelOf, tidy };
+  return { parseAsk, parseTree, hasAppLink, parseParts, parsePaths, answerText, topicOf, titleCase, askTitle, labelOf, plain, tidy };
 }
 // A question card for claude.ai chats. It draws the text in <pre id="q"> as the card his Claude Code chats use, and sends
 // his answer. Drawing code only: every word on a card comes from the chat that shows it.
-// Master: public-card/draw.js. build.py adds `reader` (from mods/nick-card) and writes card.js.
+// Master: public-card/draw.js. build.py adds `reader` (from the Claude Code card's question-parse.ts) and writes card.js.
 ;(function () {
   const src = document.getElementById('q')
   if (!src || src.dataset.done) return
@@ -428,6 +461,12 @@ ${files.map((f) => `- ${f}`).join(`
 #card .tree span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 #card .tree span+span{font-size:12px}
 #card .ask{font-weight:600;margin-top:4px}
+#card .sec{border-top:1px solid #8c8a8440;padding-top:12px;margin-top:4px;display:flex;flex-direction:column;gap:6px}
+#card .sec>.name{font-size:13px;font-weight:600}
+#card .sec.done>.name,#card .sec.done li{color:var(--text-success)}
+#card .sec.open>.name,#card .sec.open li{color:var(--text-secondary)}
+#card .sec.next>.name{color:var(--text-accent)}
+#card .sec .ask{margin-top:0}
 #card .group,#card .label{font-size:13px;font-weight:600;margin-top:4px}
 #card .label{font-size:12px;color:var(--text-secondary)}
 #card#card .pick{display:block;width:100%;height:auto;text-align:left;font:inherit;color:inherit;background:none;border:1px solid #8c8a8466;border-radius:8px;box-shadow:none;padding:8px 13px;margin:0;cursor:pointer;white-space:normal}
@@ -557,9 +596,22 @@ ${files.map((f) => `- ${f}`).join(`
       }
       return t
     }
+    if ('group' in p) return section(p.group, p.items)
     const m = el('div', 'mark')
     m.append(p.tone === 'plain' ? el('span', 'word', p.word) : tag(p.word, p.tone), draw(el('div'), p.line))
     return m
+  }
+  // A report of work: a line above each section, its name with a count, then its items (2026.12.07).
+  const section = (group, items) => {
+    const s = el('div', 'sec ' + group)
+    const name = { done: 'Completed', open: 'Open', next: 'Next' }[group]
+    const n = items.length
+    s.append(el('div', 'name', group === 'next' ? name : `${name} (${n} ${n === 1 ? 'item' : 'items'})`))
+    if (n) {
+      const list = s.appendChild(el('ul'))
+      for (const t of items) draw(list.appendChild(el('li')), t)
+    }
+    return s
   }
 
   // The topic the question is about names the card. Whatever else is in the text stays above it, inside the card.
@@ -574,7 +626,10 @@ ${files.map((f) => `- ${f}`).join(`
   // With one topic its heading is already in the header. With several, each keeps its own.
   const isOne = parts.filter(p => 'title' in p).length < 2
   parts.forEach((p, i) => (isOne && i === at) || body.append(part(p)))
-  body.append(el('div', 'ask', ask.question))
+  // After a report of work, the question is what's next.
+  const groups = parts.flatMap(p => ('group' in p ? [p.group] : []))
+  const isNext = groups.some(g => g !== 'next') && !groups.includes('next')
+  ;(isNext ? body.appendChild(section('next', [])) : body).append(el('div', 'ask', ask.question))
 
   let picks = []
   const form = body.appendChild(el('div', 'form'))
