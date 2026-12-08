@@ -207,8 +207,179 @@ ${files.map((f) => `- ${f}`).join(`
     const best = heads.reduce((a, h) => share(h) >= share(a) ? h : a);
     return share(best) >= 0.5 ? best : "";
   }
+  const MINOR = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "if", "in", "nor", "of", "on", "or", "per", "so", "the", "to", "up", "via", "vs", "yet"]);
+  function titleCase(t) {
+    const ws = t.split(/(\s+)/);
+    const at = ws.map((w, i) => w.trim() ? i : -1).filter((i) => i >= 0);
+    return ws.map((w, i) => {
+      if (!w.trim() || /.[A-Z0-9]|[\\_@]|\.[a-z]/.test(w))
+        return w;
+      const core = w.toLowerCase().replace(/^\W+|\W+$/g, "");
+      if (MINOR.has(core) && i !== at[0] && i !== at[at.length - 1])
+        return w.toLowerCase();
+      return w.replace(/(^|-)([^A-Za-z0-9]*)([a-z])/g, (_, a, b, c) => a + b + c.toUpperCase());
+    }).join("");
+  }
+  const askTitle = (t) => titleCase(t.replace(/[\s.:;!?]+$/, "")) + "?";
+  const ASKING = new Set(["which", "what", "how", "when", "where", "who", "why"]);
+  const HELPER = new Set([
+    "should",
+    "do",
+    "does",
+    "did",
+    "is",
+    "are",
+    "was",
+    "were",
+    "can",
+    "could",
+    "would",
+    "will",
+    "shall",
+    "may",
+    "might",
+    "must",
+    "isn't",
+    "aren't",
+    "doesn't",
+    "don't",
+    "won't",
+    "can't",
+    "shouldn't"
+  ]);
+  const FILLER = new Set([
+    "the",
+    "a",
+    "an",
+    "i",
+    "we",
+    "you",
+    "it",
+    "me",
+    "my",
+    "your",
+    "our",
+    "us",
+    "to",
+    "of",
+    "for",
+    "in",
+    "on",
+    "at",
+    "by",
+    "and",
+    "or",
+    "as",
+    "about",
+    "ok",
+    "okay",
+    "ready",
+    "kind",
+    "that",
+    "this",
+    "these",
+    "those",
+    "them",
+    "there",
+    "here",
+    "be",
+    "its",
+    "with",
+    "from",
+    "now",
+    "first",
+    "else",
+    "anyone",
+    "someone",
+    "something",
+    "anything",
+    "shown",
+    "all",
+    "any",
+    "some",
+    "each",
+    "every",
+    "both",
+    "much",
+    "many",
+    "more",
+    "most",
+    "often",
+    "usually",
+    "still",
+    "always",
+    "also",
+    "just"
+  ]);
+  const DOING = new Set([
+    "use",
+    "get",
+    "have",
+    "make",
+    "go",
+    "happen",
+    "treat",
+    "put",
+    "pick",
+    "choose",
+    "want",
+    "like",
+    "keep",
+    "ask",
+    "send",
+    "draft",
+    "add",
+    "run",
+    "start",
+    "look",
+    "show",
+    "give",
+    "take",
+    "handle",
+    "see",
+    "try",
+    "let",
+    "apply",
+    "download",
+    "save",
+    "remove",
+    "switch",
+    "stay",
+    "finish",
+    "tick",
+    "install",
+    "upload",
+    "build",
+    "publish",
+    "change",
+    "move",
+    "delete",
+    "create",
+    "turn",
+    "protect",
+    "split",
+    "retire",
+    "commit",
+    "write",
+    "talk",
+    "approve",
+    "mean",
+    "meant",
+    "need"
+  ]);
+  function labelOf(question) {
+    const said = plain(question).replace(/\?\s*$/, "");
+    const split = (t) => (t.match(/[A-Za-z0-9][A-Za-z0-9'’/.&-]*/g) ?? []).map((w) => w.replace(/\.+$/, ""));
+    const ws = split(said);
+    const key = (list, from = 0) => list.filter((w, i) => i + from > 0 && /^[A-Z]/.test(w) && !/^(I|OK|Ok)$/.test(w) && ![ASKING, HELPER].some((s) => s.has(w.toLowerCase())) || ![ASKING, HELPER, FILLER, DOING].some((s) => s.has(w.toLowerCase())));
+    const at = /^(which|what)$/i.test(ws[0] ?? "") ? ws.findIndex((w, k) => k > 0 && HELPER.has(w.toLowerCase())) : -1;
+    const named = at > 1 ? key(ws.slice(1, at), 1) : [];
+    const lead = key(split(said.split(/[:;,(]|\s[-–—]\s/)[0]));
+    const words = named.length ? named : lead.length > 1 ? lead : key(ws).length ? key(ws) : at > 0 ? ws.slice(0, at) : ws;
+    return askTitle(words.slice(0, 4).join(" ") || "Your Answer");
+  }
   const tidy = (t) => t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
-  return { parseAsk, parseTree, hasAppLink, parseParts, parsePaths, answerText, topicOf, tidy };
+  return { parseAsk, parseTree, hasAppLink, parseParts, parsePaths, answerText, topicOf, titleCase, askTitle, labelOf, tidy };
 }
 // A question card for claude.ai chats. It draws the text in <pre id="q"> as the card his Claude Code chats use, and sends
 // his answer. Drawing code only: every word on a card comes from the chat that shows it.
@@ -216,7 +387,7 @@ ${files.map((f) => `- ${f}`).join(`
 ;(function () {
   const src = document.getElementById('q')
   if (!src || src.dataset.done) return
-  const { parseAsk, parseParts, answerText, topicOf, tidy } = reader()
+  const { parseAsk, parseParts, answerText, topicOf, titleCase, askTitle, labelOf, tidy } = reader()
   const reply = tidy(src.textContent).trim()
   const ask = parseAsk(reply)
   // No question in it: the text stays as it is.
@@ -371,7 +542,7 @@ ${files.map((f) => `- ${f}`).join(`
   const title = (cls, p) => {
     const b = el('div', 'band ' + cls)
     if (p.status) b.append(tag(p.status, STATUS[p.status]))
-    b.append(el('span', '', p.title))
+    b.append(el('span', '', titleCase(p.title)))
     return b
   }
   const part = p => {
@@ -397,12 +568,13 @@ ${files.map((f) => `- ${f}`).join(`
   const at = parts.findLastIndex(p => 'title' in p && p.title === topic)
   const card = el('div')
   card.id = 'card'
-  card.append(title('top', at >= 0 ? parts[at] : { title: ask.question }))
+  // Always a title, never the question itself: its heading with "?", or one made from the question's key words (2026.12.07).
+  card.append(title('top', at >= 0 ? { ...parts[at], title: askTitle(parts[at].title) } : { title: labelOf(ask.question) }))
   const body = card.appendChild(el('div', 'in'))
   // With one topic its heading is already in the header. With several, each keeps its own.
   const isOne = parts.filter(p => 'title' in p).length < 2
   parts.forEach((p, i) => (isOne && i === at) || body.append(part(p)))
-  if (at >= 0) body.append(el('div', 'ask', ask.question))
+  body.append(el('div', 'ask', ask.question))
 
   let picks = []
   const form = body.appendChild(el('div', 'form'))
